@@ -1767,6 +1767,49 @@ body {
     background-color: #2563EB !important;
 }
 
+/* ─── UPLOAD LOADING INDICATOR ─────────────────────────────── */
+#upload-loading .dash-spinner {
+    margin: 1rem auto;
+}
+
+#upload-loading ._dash-loading-callback {
+    min-height: 0 !important;
+}
+
+/* ─── VICTIMS SETTINGS BOX ─────────────────────────────────── */
+.victims-settings-box {
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 10px;
+    padding: 0.85rem 1.1rem;
+    margin-bottom: 1.2rem;
+}
+
+.attack-type-toggle .form-check-input {
+    background-color: rgba(255, 255, 255, 0.15);
+    border-color: rgba(255, 255, 255, 0.2);
+    cursor: pointer;
+}
+
+.attack-type-toggle .form-check-input:checked {
+    background-color: #2563EB;
+    border-color: #2563EB;
+}
+
+.attack-type-toggle .form-check-label {
+    color: rgba(255, 255, 255, 0.65);
+    font-size: 0.85rem;
+    font-weight: 500;
+    cursor: pointer;
+    user-select: none;
+}
+
+/* ─── HIDE ATTACK TYPE COLUMN (toggled via JS) ─────────────── */
+.hide-attack-type .custom-table th:last-child,
+.hide-attack-type .custom-table td:last-child {
+    display: none;
+}
+
 /* ─── KILL DASH 4.0 SLIDER TOOLTIP ─────────────────────────────── */
 .dash-slider-tooltip,
 .dash-slider-tooltip.always-visible,

@@ -391,7 +391,13 @@ app.layout = html.Div([
                     className="upload-zone",
                     multiple=False,
                 ),
-                html.Div(id='file-info', style={'marginTop': '0.75rem'}),
+                dcc.Loading(
+                    id='upload-loading',
+                    type='default',
+                    color='#3B82F6',
+                    children=html.Div(id='file-info'),
+                    style={'marginTop': '0.75rem'},
+                ),
 
                 # Threshold control
                 html.Div([
@@ -1245,6 +1251,9 @@ def process_file(analysis_trigger, contents, filename, threshold, whitelist_text
                 victim_summary['attack_type'] = victim_summary['unique_attackers'].apply(
                     lambda x: 'DoS' if x == 1 else 'DDoS'
                 )
+                # Filter out gateway IPs (x.x.x.1)
+                victim_summary = victim_summary[~victim_summary['Dst IP'].str.endswith('.1')]
+
                 ddos_victims = victim_summary[victim_summary['attack_type'] == 'DDoS'].copy()
                 top_victims = victim_summary.head(10).copy()
 
@@ -1394,7 +1403,7 @@ def process_file(analysis_trigger, contents, filename, threshold, whitelist_text
                     tab_id="tab-bl",
                 ),
                 dbc.Tab(
-                    build_victims_tab(ddos_victims, victim_summary),
+                    build_victims_tab(ddos_victims),
                     label="🎯 VICTIMS",
                     tab_id="tab-victims",
                 ),
@@ -1857,28 +1866,21 @@ def _fw_windows(attackers_df, victim_ips):
     return '\n'.join(lines)
 
 
-def build_victims_tab(ddos_victims, all_victims):
-    """Victim-focused tab: DDoS target list and aggregate targets."""
+def build_victims_tab(ddos_victims):
+    """Victim-focused tab showing only the DDoS target list in use."""
     ddos_view = ddos_victims.copy() if ddos_victims is not None else pd.DataFrame()
-    all_view = all_victims.copy() if all_victims is not None else pd.DataFrame()
 
     if not ddos_view.empty:
         ddos_view = ddos_view.reset_index(drop=True)
         ddos_view.insert(0, 'No.', ddos_view.index + 1)
-    if not all_view.empty:
-        all_view = all_view.reset_index(drop=True)
-        all_view.insert(0, 'No.', all_view.index + 1)
 
     ddos_title = "🚨 DDOS ATTACK TARGET LIST (DISTRIBUTED)"
-    all_title = "🎯 ALL ATTACK TARGETS SUMMARY"
 
     # Rename columns for display
     col_map = {'unique_attackers': 'Number of Attackers', 'attack_type': 'Attack Type'}
     ddos_cols = ['No.', 'Dst IP', 'Number of Attackers', 'Attack Type']
-    all_cols  = ['No.', 'Dst IP', 'Number of Attackers', 'Attack Type']
 
     ddos_disp = ddos_view.rename(columns=col_map) if not ddos_view.empty else pd.DataFrame(columns=ddos_cols)
-    all_disp  = all_view.rename(columns=col_map)  if not all_view.empty  else pd.DataFrame(columns=all_cols)
 
     # Helper: build table rows with color-coded Attack Type column
     _type_colors = {'DDoS': '#EF4444', 'DoS': '#FBBF24', 'Unknown': '#64748B'}
@@ -1910,23 +1912,34 @@ def build_victims_tab(ddos_victims, all_victims):
                          hover=True, size='sm', className='custom-table')
 
     return html.Div([
+        # ── Settings: Toggle Attack Type visibility ──
         html.Div([
-            html.H4(ddos_title, style={'color': '#FCA5A5', 'fontSize': '0.95rem', 'marginBottom': '0.65rem'}),
-            html.P("Destination servers receiving traffic labelled DDoS from detected sources.", className="tab-warning"),
-            html.Div(
-                _build_colored_table(ddos_disp, ddos_cols),
-                style={'overflowX': 'auto', 'maxWidth': '100%'}
+            html.Div([
+                html.Span("⚙️", style={'fontSize': '1.1rem', 'marginRight': '0.45rem'}),
+                html.Span("Display Settings", style={
+                    'fontWeight': '600', 'fontSize': '0.88rem',
+                    'color': 'rgba(255,255,255,0.7)',
+                }),
+            ], style={'display': 'flex', 'alignItems': 'center', 'marginBottom': '0.5rem'}),
+            dbc.Switch(
+                id='toggle-attack-type',
+                label='Show Attack Type Column',
+                value=True,
+                className='attack-type-toggle',
             ),
-        ], style={'marginBottom': '1.5rem'}),
+        ], className='victims-settings-box'),
 
+        # ── Tables wrapper (className toggled by clientside callback) ──
         html.Div([
-            html.H4(all_title, style={'color': '#FDE68A', 'fontSize': '0.95rem', 'marginBottom': '0.65rem'}),
-            html.P("All targeted destination servers (including DDoS, DoS, and Unknown).", className="tab-warning"),
-            html.Div(
-                _build_colored_table(all_disp, all_cols),
-                style={'overflowX': 'auto', 'maxWidth': '100%'}
-            ),
-        ], style={'marginBottom': '1.5rem'}),
+            html.Div([
+                html.H4(ddos_title, style={'color': '#FCA5A5', 'fontSize': '0.95rem', 'marginBottom': '0.65rem'}),
+                html.P("Destination servers receiving traffic labelled DDoS from detected sources.", className="tab-warning"),
+                html.Div(
+                    _build_colored_table(ddos_disp, ddos_cols),
+                    style={'overflowX': 'auto', 'maxWidth': '100%'}
+                ),
+            ], style={'marginBottom': '1.5rem'}),
+        ], id='victims-tables-wrapper'),
     ], className="tab-content-inner")
 
 # =============================================================================
@@ -2218,6 +2231,21 @@ app.clientside_callback(
     [Output('fw-linux-row', 'style'),
      Output('fw-windows-row', 'style')],
     Input('os-choice', 'value'),
+)
+
+# ─── Clientside callback: toggle Attack Type column in Victims tab ───
+app.clientside_callback(
+    """
+    function(showType) {
+        if (showType) {
+            return '';
+        }
+        return 'hide-attack-type';
+    }
+    """,
+    Output('victims-tables-wrapper', 'className'),
+    Input('toggle-attack-type', 'value'),
+    prevent_initial_call=True,
 )
 
 # ─── Clientside helper: Blob-based file download (bypasses React data: URI block) ───
